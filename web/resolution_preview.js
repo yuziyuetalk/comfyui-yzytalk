@@ -51,19 +51,24 @@ app.registerExtension({
                 }
             });
 
-            // 添加一个用于展示结果的文本 widget
+            // 添加一个用于展示结果的只读 widget。
+            // 旧实现只是一个普通的 "text" 输入框，配合"编辑完成后用真实值覆盖回去"的
+            // callback 来假装只读——但这只在失焦/回车触发 callback 之后才纠正，
+            // 编辑过程中这个框本身仍然可以点击、可以打字，所以用户看到的是"标着只读但能编辑"。
+            // 真正的修复：把 widget 标记为 disabled。ComfyUI/litegraph 在派发 widget 的
+            // 鼠标点击事件前会先检查 widget.disabled，为 true 时直接跳过点击进入编辑态的逻辑，
+            // 这样它就只是一个纯展示用的只读框。
             this.previewWidget = this.addWidget(
                 "text",
-                "预览（只读）",
+                "预览尺寸",
                 "计算中...",
-                () => {
-                    // 只读的关键在这一行：不管用户在框里敲了什么，
-                    // 一旦触发 callback（编辑完成），立刻用真实计算结果把值覆盖回去。
-                    // 这样不需要碰任何内部绘制/事件逻辑，值也能正常显示。
-                    this.updateResolutionPreview?.();
-                },
+                null,
                 { multiline: false }
             );
+            this.previewWidget.disabled = true;
+            // 双保险：即使某些版本/皮肤下 disabled 没有完全拦住鼠标事件，
+            // 这里把 mouse 处理函数整体吞掉，彻底禁止进入编辑态。
+            this.previewWidget.mouse = () => true;
             // 不希望这个 widget 的值被写进保存的工作流 json 里
             this.previewWidget.serialize = false;
 
