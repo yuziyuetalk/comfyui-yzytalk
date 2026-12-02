@@ -194,15 +194,18 @@ class GroupBypassBoolean:
     def get_value(self, value):
         return (value,)
 
+from .save_any_media import SaveAnyMedia
 
 NODE_CLASS_MAPPINGS = {
     "ResolutionPreview": ResolutionPreviewNode,
     "GroupBypassSwitch": GroupBypassSwitch,
     "GroupBypassBoolean": GroupBypassBoolean,
+    "SaveAnyMedia": SaveAnyMedia,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "ResolutionPreview": "分辨率选择器-分辨率预览",
     "GroupBypassSwitch": "Group Bypass Enable Switch (Lazy)",
     "GroupBypassBoolean": "Group Bypass Enable Control (Boolean)",
+    "SaveAnyMedia": "保存文件 (文本/图片/音频/视频)",
 }
