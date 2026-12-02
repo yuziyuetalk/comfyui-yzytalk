@@ -26,14 +26,16 @@ save_any_media.py
 2. text / image / audio / video 四个真正的数据输入全部放在 optional 里，
    互不强制，哪个连了就保存哪个（可以同时连多个，一次性全部保存）。
 
-3. 路径兼容 Windows 与 Linux/Mac：
-   - 要求用户必须填写"绝对路径"（Windows 形如 C:/xxx 或 \\\\server\\share，
-     POSIX 形如 /home/xxx）。
-   - 会自动判断当前运行 ComfyUI 的操作系统，如果用户填的路径风格与当前
-     系统不匹配（比如在 Linux 上填了 C:/xxx），会直接抛出清晰的报错，
-     而不是静默出错。
-   - 统一把路径里的分隔符规范成当前系统习惯的样子，再用 os.path.normpath
-     做标准化。
+3. save_path 支持三种写法，并兼容 Windows 与 Linux/Mac：
+   - 绝对路径（Windows 形如 C:/xxx 或 \\\\server\\share，POSIX 形如
+     /home/xxx）：会自动判断当前运行 ComfyUI 的操作系统，如果用户填的
+     路径风格与当前系统不匹配（比如在 Linux 上填了 C:/xxx），会直接
+     抛出清晰的报错，而不是静默出错。
+   - 相对路径（比如 "sub/dir"，或者用 ".." 表示上级目录，像
+     "../other_dir"）：以 ComfyUI 默认的 output 目录为基准进行拼接。
+   - 留空：直接使用 ComfyUI 默认的 output 目录本身。
+   - 不管哪种写法，都会把路径里的分隔符统一规范成当前系统习惯的样子，
+     再用 os.path.normpath 做标准化（".." 也是在这一步被正确折叠掉的）。
 
 4. 覆盖写入逻辑：
    - overwrite = True：直接按 "前缀.扩展名" 写入，存在就覆盖。
@@ -95,49 +97,80 @@ def _is_posix_style_path(path: str) -> bool:
     return path.startswith("/")
 
 
-def normalize_abs_path(raw_path: str) -> str:
+def _get_comfyui_output_dir() -> str:
     """
-    校验并规范化用户填写的"系统绝对路径"。
+    获取 ComfyUI 默认的 output 目录。正常在 ComfyUI 里运行时，
+    用它自带的 folder_paths 模块就能拿到（和 SaveImage 等官方节点
+    用的是同一个目录）。如果脱离 ComfyUI 单独测试这个文件，
+    folder_paths import 不到，就退回到"当前工作目录下的 output 文件夹"。
     """
-    if raw_path is None:
-        raise ValueError("save_path 不能为空，请填写系统绝对路径。")
+    try:
+        import folder_paths  # ComfyUI 运行时自带的模块
 
-    path = raw_path.strip().strip('"').strip("'")
-    if path == "":
-        raise ValueError("save_path 不能为空，请填写系统绝对路径。")
+        return folder_paths.get_output_directory()
+    except ImportError:
+        return os.path.join(os.getcwd(), "output")
 
-    is_win_style = _is_windows_style_path(path)
-    is_posix_style = _is_posix_style_path(path)
 
-    if not (is_win_style or is_posix_style):
-        raise ValueError(
-            "save_path「{}」不是合法的绝对路径。\n"
-            "Windows 示例: C:\\Users\\xxx\\Downloads\n"
-            "Linux/Mac 示例: /home/xxx/Downloads".format(path)
-        )
+def resolve_save_path(raw_path: str) -> str:
+    """
+    解析用户填写的 save_path，支持三种写法：
+    1. 绝对路径 —— Windows 风格（C:\\xxx、\\\\server\\share）或者
+       Linux/Mac 风格（/home/xxx）。会校验路径风格是否和当前运行
+       ComfyUI 的系统匹配，不匹配直接报错提示。
+    2. 相对路径 —— 以 ComfyUI 默认的 output 目录为基准进行拼接，
+       支持用 ".." 表示上级目录（比如 "../other_dir" 就是 output
+       目录的上一级下的 other_dir）。
+    3. 留空 —— 直接使用 ComfyUI 默认的 output 目录本身。
 
+    无论哪种写法，都会把路径里的分隔符统一成当前系统习惯的样子
+    （Windows 下用 "\\"，Linux/Mac 下用 "/"），这样用户不管习惯用
+    "/" 还是 "\\" 写相对路径，在当前系统上都能正确解析。
+    """
+    path = (raw_path or "").strip().strip('"').strip("'")
     current_is_windows = platform.system().lower() == "windows"
 
-    if is_win_style and not current_is_windows:
-        raise ValueError(
-            "检测到 Windows 风格路径「{}」，但当前 ComfyUI 运行在 {} 系统上，"
-            "无法直接使用该路径，请改填 Linux/Mac 风格的绝对路径。".format(
-                path, platform.system()
+    is_win_abs = _is_windows_style_path(path)
+    is_posix_abs = _is_posix_style_path(path)
+
+    if is_win_abs or is_posix_abs:
+        # ---------------- 绝对路径分支 ----------------
+        if is_win_abs and not current_is_windows:
+            raise ValueError(
+                "检测到 Windows 风格的绝对路径「{}」，但当前 ComfyUI 运行在 {} 系统上，"
+                "无法直接使用该路径。请改填 Linux/Mac 风格的绝对路径，"
+                "或者改用相对路径（相对于 ComfyUI 的 output 目录）。".format(
+                    path, platform.system()
+                )
             )
-        )
-    if is_posix_style and current_is_windows:
-        raise ValueError(
-            "检测到 Linux/Mac 风格路径「{}」，但当前 ComfyUI 运行在 Windows 系统上，"
-            "无法直接使用该路径，请改填形如 C:\\xxx 的绝对路径。".format(path)
-        )
+        if is_posix_abs and current_is_windows:
+            raise ValueError(
+                "检测到 Linux/Mac 风格的绝对路径「{}」，但当前 ComfyUI 运行在 Windows 系统上，"
+                "无法直接使用该路径。请改填形如 C:\\xxx 的绝对路径，"
+                "或者改用相对路径（相对于 ComfyUI 的 output 目录）。".format(path)
+            )
 
-    # 统一分隔符，再做标准化
+        if current_is_windows:
+            path = path.replace("/", "\\")
+        else:
+            path = path.replace("\\", "/")
+
+        return os.path.normpath(path)
+
+    # ---------------- 相对路径分支（含留空）----------------
+    # 统一分隔符：这样无论用户写 "sub/dir"、"sub\\dir" 还是
+    # "../sibling_dir"，在当前系统上都能被正确当成路径分段来解析。
     if current_is_windows:
-        path = path.replace("/", "\\")
+        rel = path.replace("/", "\\")
     else:
-        path = path.replace("\\", "/")
+        rel = path.replace("\\", "/")
 
-    return os.path.normpath(path)
+    base_dir = _get_comfyui_output_dir()
+    target = os.path.join(base_dir, rel) if rel != "" else base_dir
+
+    # normpath 会自动把 ".." 这种上级目录标记折叠掉，
+    # 比如 base_dir/sub/../other -> base_dir/other
+    return os.path.normpath(target)
 
 
 # --------------------------------------------------------------------------
@@ -248,7 +281,7 @@ class SaveAnyMedia:
                 "请至少给 text / image / audio / video 中的一个输入连上数据。"
             )
 
-        save_dir = normalize_abs_path(save_path)
+        save_dir = resolve_save_path(save_path)
         os.makedirs(save_dir, exist_ok=True)
 
         saved_files = []
@@ -404,3 +437,17 @@ class SaveAnyMedia:
             "建议: 升级 ComfyUI 到支持原生 VIDEO 类型的版本，或改用 "
             "ComfyUI-VideoHelperSuite 等专用视频保存节点。"
         )
+
+
+# --------------------------------------------------------------------------
+# 仅用于单独测试本文件时使用。
+# 实际集成到别的插件仓库时，不要直接复制这两个字典去覆盖对方的
+# __init__.py，而是把 "SaveAnyMedia": SaveAnyMedia 这一条目合并进去，
+# 详见聊天里的集成步骤说明。
+# --------------------------------------------------------------------------
+NODE_CLASS_MAPPINGS = {
+    "SaveAnyMedia": SaveAnyMedia,
+}
+NODE_DISPLAY_NAME_MAPPINGS = {
+    "SaveAnyMedia": "保存文件 (文本/图片/音频/视频)",
+}
