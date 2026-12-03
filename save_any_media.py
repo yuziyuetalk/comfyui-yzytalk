@@ -437,17 +437,3 @@ class SaveAnyMedia:
             "建议: 升级 ComfyUI 到支持原生 VIDEO 类型的版本，或改用 "
             "ComfyUI-VideoHelperSuite 等专用视频保存节点。"
         )
-
-
-# --------------------------------------------------------------------------
-# 仅用于单独测试本文件时使用。
-# 实际集成到别的插件仓库时，不要直接复制这两个字典去覆盖对方的
-# __init__.py，而是把 "SaveAnyMedia": SaveAnyMedia 这一条目合并进去，
-# 详见聊天里的集成步骤说明。
-# --------------------------------------------------------------------------
-NODE_CLASS_MAPPINGS = {
-    "SaveAnyMedia": SaveAnyMedia,
-}
-NODE_DISPLAY_NAME_MAPPINGS = {
-    "SaveAnyMedia": "保存文件 (文本/图片/音频/视频)",
-}
