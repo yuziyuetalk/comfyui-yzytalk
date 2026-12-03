@@ -195,12 +195,14 @@ class GroupBypassBoolean:
         return (value,)
 
 from .save_any_media import SaveAnyMedia
+from .tts_audio_speed import TTSAudioSpeed
 
 NODE_CLASS_MAPPINGS = {
     "ResolutionPreview": ResolutionPreviewNode,
     "GroupBypassSwitch": GroupBypassSwitch,
     "GroupBypassBoolean": GroupBypassBoolean,
     "SaveAnyMedia": SaveAnyMedia,
+    "TTSAudioSpeed": TTSAudioSpeed,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -208,4 +210,6 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "GroupBypassSwitch": "Group Bypass Enable Switch (Lazy)",
     "GroupBypassBoolean": "Group Bypass Enable Control (Boolean)",
     "SaveAnyMedia": "保存文件 (文本/图片/音频/视频)",
+    "TTSAudioSpeed": "Audio Speed ⚡",
 }
+
